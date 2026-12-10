@@ -1,0 +1,21 @@
+{
+  "name": "token-monitor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Antigravity MCP App plugin to monitor real token usage, cache hit ratio, heavy sessions, static plugin overhead, and context-mode savings.",
+  "scripts": {
+    "build": "bun run scripts/build-ui.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "check": "bun run typecheck && bun test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "latest",
+    "@modelcontextprotocol/sdk": "latest"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^5.9.0"
+  }
+}

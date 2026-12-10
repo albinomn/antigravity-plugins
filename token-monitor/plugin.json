@@ -1,0 +1,6 @@
+{
+  "name": "token-monitor",
+  "displayName": "Token Monitor",
+  "description": "Painel interativo no painel lateral direito para monitorar uso real de tokens do Antigravity, taxa de cache hit, sessões pesadas, overhead de plugins e economia do context-mode.",
+  "version": "0.1.0"
+}

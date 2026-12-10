@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Token Monitor</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: var(--color-background-primary, #0f1117);
+        --bg-card: var(--color-background-secondary, #171a23);
+        --bg-soft: var(--color-background-tertiary, #1f2430);
+        --fg: var(--color-text-primary, #e6edf3);
+        --fg-muted: var(--color-text-secondary, #9da7b3);
+        --fg-dim: var(--color-text-tertiary, #6e7681);
+        --border: var(--color-border-primary, rgba(148, 163, 184, 0.2));
+        --accent: var(--color-ring-primary, #4f8ff7);
+        --green: var(--color-text-success, #3fb950);
+        --green-bg: var(--color-background-success, rgba(63, 185, 80, 0.12));
+        --amber: var(--color-text-warning, #d29922);
+        --amber-bg: var(--color-background-warning, rgba(210, 153, 34, 0.14));
+        --red: var(--color-text-danger, #f85149);
+        --font: var(--font-sans, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: var(--font);
+        font-size: 12px;
+        line-height: 1.4;
+      }
+
+      .wrap {
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .title-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .title {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+
+      .zero-pill {
+        font-size: 10px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: var(--green-bg);
+        color: var(--green);
+        border: 1px solid color-mix(in srgb, var(--green) 35%, transparent);
+        font-weight: 600;
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .seg {
+        display: inline-flex;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        padding: 2px;
+        gap: 2px;
+      }
+
+      button {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: none;
+        cursor: pointer;
+      }
+
+      .seg button {
+        padding: 3px 7px;
+        border-radius: 5px;
+        font-size: 11px;
+        color: var(--fg-muted);
+        font-weight: 500;
+      }
+
+      .seg button.active {
+        background: var(--bg-soft);
+        color: var(--fg);
+        font-weight: 600;
+      }
+
+      .refresh-btn {
+        padding: 4px 8px;
+        border-radius: 7px;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        font-size: 12px;
+        color: var(--fg-muted);
+      }
+
+      .refresh-btn:hover,
+      .seg button:hover {
+        color: var(--fg);
+      }
+
+      .refresh-btn:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .card {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 9px;
+        padding: 9px 10px;
+      }
+
+      .kpi-label {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--fg-muted);
+      }
+
+      .kpi-value {
+        font-size: 17px;
+        font-weight: 700;
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .kpi-sub {
+        font-size: 10px;
+        color: var(--fg-dim);
+        margin-top: 1px;
+      }
+
+      .cm-card {
+        border-color: color-mix(in srgb, var(--green) 40%, var(--border));
+        background: linear-gradient(135deg, var(--green-bg), var(--bg-card) 60%);
+      }
+
+      .card-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-bottom: 6px;
+      }
+
+      .card-title {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--fg-muted);
+      }
+
+      .badge {
+        font-size: 10px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-weight: 600;
+      }
+
+      .badge-green {
+        background: var(--green-bg);
+        color: var(--green);
+      }
+
+      .badge-amber {
+        background: var(--amber-bg);
+        color: var(--amber);
+      }
+
+      .badge-muted {
+        background: var(--bg-soft);
+        color: var(--fg-muted);
+      }
+
+      .cm-hero {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .cm-big {
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--green);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .cm-meta {
+        font-size: 11px;
+        color: var(--fg-muted);
+        margin-top: 2px;
+      }
+
+      .list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 5px;
+        border-top: 1px solid var(--border);
+      }
+
+      .row:first-child {
+        padding-top: 0;
+        border-top: none;
+      }
+
+      .row-main {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .row-title {
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .row-sub {
+        font-size: 10px;
+        color: var(--fg-muted);
+      }
+
+      .row-val {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .chart-wrap {
+        width: 100%;
+        overflow: hidden;
+      }
+
+      .legend {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 5px;
+        font-size: 10px;
+        color: var(--fg-muted);
+      }
+
+      .dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 2px;
+        margin-right: 4px;
+      }
+
+      .empty {
+        color: var(--fg-muted);
+        font-size: 11px;
+        padding: 4px 0;
+      }
+
+      .footer {
+        font-size: 10px;
+        color: var(--fg-dim);
+        text-align: center;
+        padding-bottom: 4px;
+      }
+
+      .error-box {
+        border: 1px solid color-mix(in srgb, var(--red) 50%, transparent);
+        background: color-mix(in srgb, var(--red) 12%, var(--bg-card));
+        color: var(--fg);
+        padding: 8px 10px;
+        border-radius: 8px;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app" class="wrap">
+      <div class="empty">Carregando métricas de tokens...</div>
+    </div>
+    <!-- INLINE_SCRIPT -->
+  </body>
+</html>

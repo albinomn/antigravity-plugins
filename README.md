@@ -4,22 +4,17 @@ Plugins e customizações para o **Google Antigravity**.
 
 ## Plugins incluídos
 
-### `token-monitor`
+### [`token-monitor`](./token-monitor/README.md)
 Painel interativo (MCP App) no painel lateral direito (`aux_pane`) do Antigravity para acompanhar o uso real de tokens com **0 tokens gastos no modelo** ao atualizar ou trocar períodos.
 
-**Métricas exibidas:**
-- **KPIs:** Input novo, Cache Hit %, Output e Total bruto (`Hoje`, `7d`, `30d`, `Tudo`).
-- **Economia `context-mode`:** bytes/tokens retidos pelo sandbox SQLite FTS5 (`ctx_execute`, `ctx_batch`, `ctx_index`) e % de redução.
-- **Consumo Diário (7 dias)** e **Consumo Mensal (12 meses)** em barras empilhadas.
-- **Sessões mais pesadas** (com contagem de `/compact` e alerta de conversas longas).
-- **Por modelo** e **Overhead fixo de plugins/regras**.
+- **Downloads pré-compilados (Linux x64 e Windows x64):** [Releases](https://github.com/albinomn/antigravity-plugins/releases/latest)
+- **Instalação rápida (Linux):**
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/albinomn/antigravity-plugins/main/token-monitor/install.sh | bash
+  ```
+- **Instalação rápida (Windows PowerShell):**
+  ```powershell
+  irm https://raw.githubusercontent.com/albinomn/antigravity-plugins/main/token-monitor/install.ps1 | iex
+  ```
 
-#### Instalação
-```bash
-cd token-monitor
-bun install
-bun run build
-ln -sfn "$(pwd)" ~/.gemini/config/plugins/token-monitor
-```
-
-Depois, abra pelo menu **`+` → Token Monitor** no painel lateral direito ou peça ao agente para executar `open_token_monitor`.
+Veja todos os detalhes e instalação manual em [`token-monitor/README.md`](./token-monitor/README.md).

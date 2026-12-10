@@ -1,0 +1,205 @@
+name: Release Token Monitor
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.1.0)"
+        required: false
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+          - os: windows-latest
+            target: windows-x64
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies, typecheck, test, and build UI
+        shell: bash
+        working-directory: token-monitor
+        run: |
+          bun install --frozen-lockfile
+          bun run check
+          bun run build
+
+      - name: Compile binary and assemble package (Linux)
+        if: matrix.target == 'linux-x64'
+        shell: bash
+        working-directory: token-monitor
+        run: |
+          rm -rf release-pkg
+          mkdir -p release-pkg/bin release-pkg/dist
+          bun build --compile src/server.ts --outfile release-pkg/bin/token-monitor-mcp.bin
+          cat > release-pkg/bin/token-monitor-mcp <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+          exec "${SCRIPT_DIR}/token-monitor-mcp.bin" "$@"
+          EOF
+          chmod +x release-pkg/bin/token-monitor-mcp release-pkg/bin/token-monitor-mcp.bin
+          cp plugin.json release-pkg/plugin.json
+          cp dist/app.html release-pkg/dist/app.html
+          cat > release-pkg/mcp_config.json <<'EOF'
+          {
+            "mcpServers": {
+              "token-monitor": {
+                "command": "bash",
+                "args": ["${PLUGIN_ROOT}/bin/token-monitor-mcp"]
+              }
+            }
+          }
+          EOF
+
+      - name: Compile binary and assemble package (Windows)
+        if: matrix.target == 'windows-x64'
+        shell: bash
+        working-directory: token-monitor
+        run: |
+          rm -rf release-pkg
+          mkdir -p release-pkg/bin release-pkg/dist
+          bun build --compile src/server.ts --outfile release-pkg/bin/token-monitor-mcp.exe
+          cp plugin.json release-pkg/plugin.json
+          cp instalar.bat release-pkg/instalar.bat
+          cp dist/app.html release-pkg/dist/app.html
+          cat > release-pkg/mcp_config.json <<'EOF'
+          {
+            "mcpServers": {
+              "token-monitor": {
+                "command": "cmd.exe",
+                "args": ["/c", "${PLUGIN_ROOT}\\bin\\token-monitor-mcp.exe"]
+              }
+            }
+          }
+          EOF
+
+      - name: Smoke-test compiled MCP binary
+        shell: bash
+        working-directory: token-monitor
+        env:
+          TARGET_OS: ${{ matrix.target }}
+        run: |
+          cat > .smoke-test.mjs <<'EOF'
+          const bin = process.env.TARGET_OS === "windows-x64"
+            ? "./release-pkg/bin/token-monitor-mcp.exe"
+            : "./release-pkg/bin/token-monitor-mcp.bin";
+
+          const proc = Bun.spawn([bin], {
+            stdin: "pipe",
+            stdout: "pipe",
+            stderr: "pipe",
+          });
+
+          const reqs = [
+            { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "ci", version: "1.0" } } },
+            { jsonrpc: "2.0", method: "notifications/initialized" },
+            { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
+            { jsonrpc: "2.0", id: 3, method: "resources/read", params: { uri: "ui://token-monitor/app.html" } },
+          ];
+
+          for (const r of reqs) {
+            proc.stdin.write(JSON.stringify(r) + "\n");
+          }
+          proc.stdin.end();
+
+          const outText = await new Response(proc.stdout).text();
+          const code = await proc.exited;
+          if (code !== 0) {
+            const errText = await new Response(proc.stderr).text();
+            throw new Error(`Binary exited with ${code}: ${errText}`);
+          }
+
+          const map = new Map();
+          for (const line of outText.split("\n")) {
+            if (!line.trim()) continue;
+            const msg = JSON.parse(line);
+            if ("id" in msg) map.set(msg.id, msg);
+          }
+
+          const tools = map.get(2)?.result?.tools?.map((t) => t.name) ?? [];
+          if (!tools.includes("open_token_monitor") || !tools.includes("get_token_stats")) {
+            throw new Error(`Unexpected tools: ${JSON.stringify(tools)}`);
+          }
+
+          const res = map.get(3)?.result?.contents?.[0];
+          if (!res || res.mimeType !== "text/html;profile=mcp-app" || !res.text?.includes("<!doctype html>")) {
+            throw new Error("Invalid ui://token-monitor/app.html resource response");
+          }
+          console.log(`Smoke test PASSED (${bin}): tools=${tools.join(",")}, htmlBytes=${res.text.length}`);
+          EOF
+          bun ./.smoke-test.mjs
+          rm -f ./.smoke-test.mjs
+
+      - name: Pack Linux archive
+        if: matrix.target == 'linux-x64'
+        shell: bash
+        run: |
+          tar -czf token-monitor-linux-x64.tar.gz -C token-monitor/release-pkg .
+          ls -lh token-monitor-linux-x64.tar.gz
+
+      - name: Pack Windows zip
+        if: matrix.target == 'windows-x64'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path token-monitor/release-pkg/* -DestinationPath token-monitor-windows-x64.zip -Force
+          Get-Item token-monitor-windows-x64.zip | Select-Object Name, Length
+
+      - name: Upload release asset
+        uses: actions/upload-artifact@v4
+        with:
+          name: asset-${{ matrix.target }}
+          path: |
+            token-monitor-linux-x64.tar.gz
+            token-monitor-windows-x64.zip
+          if-no-files-found: ignore
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Download built assets
+        uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.value }}
+          name: Token Monitor ${{ steps.tag.outputs.value }}
+          generate_release_notes: true
+          files: |
+            token-monitor-linux-x64.tar.gz
+            token-monitor-windows-x64.zip

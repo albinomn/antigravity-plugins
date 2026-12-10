@@ -7,14 +7,33 @@ import {
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { collectTokenReport, type TokenReport } from "./collector.ts";
 
 const APP_URI = "ui://token-monitor/app.html";
 const APP_MIME_TYPE = "text/html;profile=mcp-app";
-const HERE = dirname(fileURLToPath(import.meta.url));
-const APP_HTML_PATH = resolve(HERE, "..", "dist", "app.html");
+
+function resolveAppHtmlCandidates(): string[] {
+  const candidates: string[] = [];
+  if (process.env.TOKEN_MONITOR_APP_HTML) {
+    candidates.push(process.env.TOKEN_MONITOR_APP_HTML);
+  }
+  try {
+    const here = dirname(fileURLToPath(import.meta.url));
+    candidates.push(resolve(here, "..", "dist", "app.html"));
+  } catch {
+    // Compiled binary virtual filesystem may not map to a real host path
+  }
+  const execDir = dirname(process.execPath);
+  candidates.push(
+    resolve(execDir, "..", "dist", "app.html"),
+    resolve(execDir, "dist", "app.html"),
+    resolve(execDir, "app.html"),
+    resolve(process.cwd(), "dist", "app.html"),
+  );
+  return candidates;
+}
 
 function formatCompact(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
@@ -47,10 +66,13 @@ function parseDaysArg(args: unknown): number {
 }
 
 function readAppHtml(): string {
-  if (!existsSync(APP_HTML_PATH)) {
-    throw new Error(`Missing built UI HTML at ${APP_HTML_PATH}. Run "bun run build" first.`);
+  const candidates = resolveAppHtmlCandidates();
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return readFileSync(candidate, "utf8");
+    }
   }
-  return readFileSync(APP_HTML_PATH, "utf8");
+  throw new Error(`Missing built UI HTML. Checked: ${candidates.join(", ")}`);
 }
 
 const server = new Server(
